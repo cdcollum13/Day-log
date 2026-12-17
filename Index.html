@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Service day log</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1b1e22">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1113);--ink:light-dark(#16181b,#eceae4);--mute:light-dark(#5b6168,#9aa0a6);--line:light-dark(#e3e3df,#2a2e33);--card:light-dark(#f3f3ef,#1a1d21);--panel:#1b1e22;--hi:#ffd400;--drive:#4a90ff;--site:#ffd400;--brk:#ff7a45}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:0}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.wrap{max-width:640px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.panel{background:var(--panel);color:#f2f0ea;padding:14px 0 18px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.top h1{margin:0;font-size:26px}
+.sync{font-size:13px;color:#b9bdc2;display:flex;align-items:center;gap:6px}
+.sync i{width:9px;height:9px;border-radius:50%;background:#8a8f95}
+.sync.ok i{background:#3fcf6a}.sync.wait i{background:var(--brk)}
+.disp{margin-top:12px;background:#0b0c0d;border:2px solid #34383d;border-radius:14px;padding:12px 16px 14px}
+.mode{font:700 20px "Barlow Condensed",sans-serif;color:var(--hi);display:flex;justify-content:space-between;gap:8px}
+.mode #clock{color:#a9aeb4;font-weight:600}
+.timer{font:700 clamp(60px,19vw,92px)/1 "Barlow Condensed",sans-serif;color:var(--hi);font-variant-numeric:tabular-nums;text-shadow:0 0 18px rgba(255,212,0,.35);margin:4px 0}
+.timer.idle{color:#4b4f55;text-shadow:none}
+.since{color:#a9aeb4;font-size:15px}
+.panel label{font-size:13px;color:#b9bdc2;display:block;margin:12px 0 4px}
+.panel input,.panel textarea{width:100%;background:#26292e;border:1px solid #3a3e44;border-radius:10px;padding:10px 12px;color:#f2f0ea}
+.panel textarea{min-height:70px;resize:vertical}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.modes button{background:#2a2e33;color:#f2f0ea;font:700 22px "Barlow Condensed",sans-serif;min-height:68px;border-bottom:6px solid var(--c)}
+.modes button.on{background:var(--c);color:#111}
+.stop{margin-top:8px;width:100%;background:transparent;color:#f2f0ea;border:1px solid #4a4f56}
+</style>
+<section class="panel"><div class="wrap">
+  <div class="top"><h1>Service day log</h1><span class="sync ok" id="sync"><i></i><span id="syncT">Saved on this phone</span></span></div>
+  <div class="disp" aria-live="polite">
+    <div class="mode"><span id="modeLbl">Off the clock</span><span id="clock"></span></div>
+    <div class="timer idle" id="timer">0:00:00</div>
+    <div class="since" id="since">Type where you're headed, then tap Drive.</div>
+  </div>
+  <label for="place" id="placeLbl">Heading to</label>
+  <input id="place" list="places" placeholder="Building, address or job #" autocomplete="off">
+  <div id="notesBox" hidden><label for="notes">Notes</label><textarea id="notes" placeholder="Work done, parts, callbacks…"></textarea></div>
+  <div class="modes">
+    <button data-m="travel" style="--c:var(--drive)">Drive</button>
+    <button data-m="site" style="--c:var(--site)">On site</button>
+    <button data-m="break" style="--c:var(--brk)">Break</button>
+  </div>
+  <button class="stop" id="stop" hidden>End day</button>
+  <datalist id="places"></datalist>
+</div></section>
+
+<style>
+.day{padding:18px 0 48px}
+.nav{display:flex;align-items:center;gap:8px}
+.nav h2{margin:0;font-size:30px;text-align:center;flex:1}
+.nav button{background:var(--card);width:48px;font-size:20px}
+.tot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 8px}
+.tot div{background:var(--card);border-radius:10px;padding:8px 10px;border-top:4px solid var(--c)}
+.tot b{display:block;font:700 30px/1.1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.tot span{font-size:13px;color:var(--mute)}
+.span{font-size:14px;color:var(--mute);margin:4px 0 8px}
+.bar{position:relative;height:12px;border-radius:6px;overflow:hidden;background:var(--line);margin-bottom:12px}
+.bar i{position:absolute;top:0;bottom:0}
+ul{list-style:none;margin:0;padding:0}
+li>button{width:100%;text-align:left;background:transparent;border-bottom:1px solid var(--line);border-radius:0;padding:10px 4px 10px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;border-left:5px solid var(--c)}
+.t{font-weight:600;overflow-wrap:anywhere}
+.tm{font-size:14px;color:var(--mute)}
+.du{font:700 22px "Barlow Condensed",sans-serif;grid-row:span 2;align-self:center;font-variant-numeric:tabular-nums}
+.nt{grid-column:1/-1;font-size:14px;color:var(--mute);white-space:pre-wrap;overflow-wrap:anywhere}
+.empty{color:var(--mute);padding:16px 0}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.acts button{background:var(--card);padding:0 14px;flex:1 1 140px;font-weight:600}
+#msg{font-size:14px;color:var(--mute);min-height:1.5em;margin-top:8px}
+#out{width:100%;min-height:160px;margin-top:8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px}
+.foot{font-size:13px;color:var(--mute);margin-top:20px}
+:root{--reg:light-dark(#5b6168,#aeb4ba);--ot:#e0529c;--dt:#d9472b}
+.pay{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:6px}
+.pay div{border:1px solid var(--line);border-left:4px solid var(--c);border-radius:8px;padding:4px 8px}
+.pay b{font:700 22px/1.2 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;display:block}
+.pay span{font-size:13px;color:var(--mute)}
+.ottag{color:var(--ot);font-weight:600}.dttag{color:var(--dt);font-weight:600}
+.week{margin-top:26px;border-top:6px solid var(--panel);padding-top:14px}
+.week h2{margin:0;font-size:28px}
+.wk{color:var(--mute);font-size:14px;margin-bottom:10px}
+.wkbig{font:700 44px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.wkbig small{font:500 15px Barlow,sans-serif;color:var(--mute);margin-left:6px}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-variant-numeric:tabular-nums}
+th{font-size:13px;color:var(--mute);font-weight:500;text-align:right;padding:4px 4px}
+th:first-child,td:first-child{text-align:left}
+td{border-top:1px solid var(--line);padding:0 4px;text-align:right;height:44px}
+td button{background:none;min-height:44px;padding:0;font-weight:600;text-align:left;width:100%}
+tr.cur td{background:var(--card)}
+tfoot td{font-weight:700;border-top:2px solid var(--ink)}
+td.z{color:var(--mute)}
+</style>
+<section class="day"><div class="wrap">
+  <div class="nav"><button id="prev" aria-label="Previous day">‹</button><h2 id="dayT">Today</h2><button id="next" aria-label="Next day">›</button></div>
+  <div class="tot">
+    <div style="--c:var(--drive)"><b id="t_travel">0:00</b><span>Driving</span></div>
+    <div style="--c:var(--site)"><b id="t_site">0:00</b><span>On site</span></div>
+    <div style="--c:var(--brk)"><b id="t_break">0:00</b><span>Breaks</span></div>
+  </div>
+  <div class="pay">
+    <div style="--c:var(--reg)"><b id="p_reg">0:00</b><span>Regular</span></div>
+    <div style="--c:var(--ot)"><b id="p_ot">0:00</b><span>OT 1.7x</span></div>
+    <div style="--c:var(--dt)"><b id="p_dt">0:00</b><span>Double 2x</span></div>
+  </div>
+  <div class="span" id="span">Nothing logged</div>
+  <div class="bar" id="bar"></div>
+  <ul id="list"></ul>
+  <div class="week">
+    <h2>Week summary</h2>
+    <div class="wk" id="wkT"></div>
+    <div class="wkbig" id="wkPaid">0:00<small>paid</small></div>
+    <div class="pay" style="margin-top:10px">
+      <div style="--c:var(--reg)"><b id="w_reg">0:00</b><span>Regular</span></div>
+      <div style="--c:var(--ot)"><b id="w_ot">0:00</b><span>OT 1.7x</span></div>
+      <div style="--c:var(--dt)"><b id="w_dt">0:00</b><span>Double 2x</span></div>
+    </div>
+    <table><thead><tr><th>Day</th><th>Reg</th><th>1.7x</th><th>2x</th><th>Total</th></tr></thead><tbody id="wkBody"></tbody><tfoot id="wkFoot"></tfoot></table>
+    <div class="span" style="margin-top:8px">Paid time = driving + on site. Breaks aren't counted. Weeks run Friday to Thursday.</div>
+  </div>
+  <div class="acts">
+    <button id="add">+ Add entry</button>
+    <button id="copy">Copy day</button>
+    <button id="copyWk">Copy week</button>
+    <button id="csvDay">CSV: this day</button>
+    <button id="csvAll">CSV: everything</button>
+    <button id="backup">Back up</button>
+    <button id="restoreBtn">Restore</button>
+    <button id="install" hidden>Install app</button>
+  </div>
+  <input type="file" id="restore" accept=".json,application/json" hidden>
+  <div id="msg" role="status"></div>
+  <textarea id="out" readonly hidden aria-label="Export text"></textarea>
+  <p class="foot">Tap any entry to fix its times, location or notes. Everything stays on this phone and works with no signal. Tap Back up now and then (or before switching phones) to save a copy of your log.</p>
+</div></section>
+
+<style>
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;z-index:9}
+.sheet[hidden]{display:none}
+.sheet form{background:var(--bg);width:100%;max-width:640px;border-radius:16px 16px 0 0;padding:16px 16px 24px;max-height:92vh;overflow:auto}
+.sheet h2{margin:0 0 6px;font-size:26px}
+.sheet label{display:block;font-size:14px;color:var(--mute);margin-top:10px}
+.sheet input,.sheet select,.sheet textarea{display:block;width:100%;margin-top:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
+.sheet textarea{min-height:80px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.row{display:flex;gap:8px;margin-top:16px}
+.row button{flex:1;background:var(--card);font-weight:600}
+.row .pri{background:var(--hi);color:#111}
+.row .del{color:#d9472b}
+#eErr{color:#d9472b;font-size:14px;min-height:1.4em;margin-top:6px}
+</style>
+<div class="sheet" id="sheet" hidden><form id="ed" novalidate>
+  <h2 id="edT">Edit entry</h2>
+  <label>Type<select id="eType"><option value="travel">Drive</option><option value="site">On site</option><option value="break">Break</option></select></label>
+  <label>Location<input id="ePlace" list="places" autocomplete="off"></label>
+  <label>Date<input type="date" id="eDate"></label>
+  <div class="two"><label>Start<input type="time" id="eStart"></label><label>End<input type="time" id="eEnd"></label></div>
+  <label>Notes<textarea id="eNotes"></textarea></label>
+  <div id="eErr"></div>
+  <div class="row"><button type="button" class="del" id="eDel">Delete</button><button type="button" id="eCancel">Cancel</button><button type="submit" class="pri">Save</button></div>
+</form></div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const KEY='svclog.v1';
+const NAMES={travel:'Drive',site:'On site',break:'Break'};
+const COLORS={travel:'var(--drive)',site:'var(--site)',break:'var(--brk)'};
+let all={},pending=new Set(),editing=null,delArm=false;
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const parseYmd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+let view=ymd(new Date());
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hm=ms=>{const m=Math.max(0,Math.round(ms/60000));return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
+const hms=ms=>{const s=Math.max(0,Math.floor(ms/1000));return Math.floor(s/3600)+':'+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+const clk=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const hhmm=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const label=e=>e.type==='travel'?('Drive'+(e.place?' → '+e.place:'')):(NAMES[e.type]+(e.place?' · '+e.place:''));
+
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');all=s.all||{};pending=new Set(s.pending||[])}catch(e){}}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify({all,pending:[...pending]}))}catch(e){}}
+const live=()=>Object.values(all).filter(e=>!e.del);
+const active=()=>live().filter(e=>!e.end).sort((a,b)=>b.start-a.start)[0];
+
+function save(e,quiet){
+  const c={...e};c.upd=Date.now();c.date=ymd(new Date(c.start));delete c.isNew;
+  all[c.id]=c;pending.add(c.id);persist();
+  if(!quiet)render();else renderDay();
+  push();
+}
+
+function push(){}
+function syncUI(){}
+/* ---- live panel ---- */
+function renderPanel(){
+  const a=active(),pl=$('place'),nt=$('notes');
+  document.querySelectorAll('.modes button').forEach(b=>b.classList.toggle('on',!!a&&a.type===b.dataset.m));
+  $('stop').hidden=!a;$('notesBox').hidden=!a;
+  if(a){
+    $('modeLbl').textContent=a.type==='travel'?'Driving':a.type==='site'?'On site':'On break';
+    $('since').textContent='Started '+clk(a.start);
+    $('placeLbl').textContent=a.type==='travel'?'Heading to':a.type==='site'?'Location / job':'Where (optional)';
+    if(document.activeElement!==pl)pl.value=a.place||'';
+    if(document.activeElement!==nt)nt.value=a.notes||'';
+    $('timer').classList.remove('idle');
+  }else{
+    $('modeLbl').textContent='Off the clock';
+    $('since').textContent='Type where you\'re headed, then tap Drive.';
+    $('placeLbl').textContent='Heading to';
+    $('timer').classList.add('idle');$('timer').textContent='0:00:00';
+  }
+  tick();
+}
+function tick(){
+  const a=active();
+  $('clock').textContent=clk(Date.now());
+  if(a)$('timer').textContent=hms(Date.now()-a.start);
+}
+function switchMode(m){
+  const now=Date.now(),a=active();
+  if(a&&a.type===m)return;
+  let place=$('place').value.trim();
+  if(a){
+    a.place=place;a.notes=$('notes').value;a.end=now;save(a,true);
+    if(a.type==='site'&&m==='travel')place='';
+  }
+  $('place').value=place;$('notes').value='';
+  view=ymd(new Date(now));
+  save({id:nid(),type:m,place,start:now,end:null,notes:'',del:false});
+  $('place').blur();
+}
+function endDay(){
+  const a=active();if(!a)return;
+  a.place=$('place').value.trim();a.notes=$('notes').value;a.end=Date.now();
+  $('place').value='';$('notes').value='';
+  save(a);
+}
+let tPl,tNt;
+$('place').addEventListener('input',()=>{const a=active();if(!a)return;clearTimeout(tPl);tPl=setTimeout(()=>{const x=active();if(x){x.place=$('place').value.trim();save(x,true)}},700)});
+$('notes').addEventListener('input',()=>{clearTimeout(tNt);tNt=setTimeout(()=>{const x=active();if(x){x.notes=$('notes').value;save(x,true)}},700)});
+document.querySelectorAll('.modes button').forEach(b=>b.addEventListener('click',()=>switchMode(b.dataset.m)));
+$('stop').addEventListener('click',endDay);
+
+/* ---- pay rules ----
+   Mon–Fri: before 7:00 AM or after 3:30 PM = 1.7x, otherwise regular.
+   Saturday all day = 1.7x. Sunday all day = 2x.
+   Paid time = driving + on site (breaks not counted). Weeks run Fri–Thu. */
+const OT_BEFORE=7*60, OT_AFTER=15*60+30;
+function rateAt(t){
+  const d=new Date(t),w=d.getDay(),m=d.getHours()*60+d.getMinutes();
+  if(w===0)return 'dt';
+  if(w===6)return 'ot';
+  return (m<OT_BEFORE||m>=OT_AFTER)?'ot':'reg';
+}
+function nextEdge(t){
+  const d=new Date(t),y=d.getFullYear(),mo=d.getMonth(),dd=d.getDate();
+  return Math.min(...[new Date(y,mo,dd,0,OT_BEFORE),new Date(y,mo,dd,0,OT_AFTER),new Date(y,mo,dd+1)].map(x=>x.getTime()).filter(x=>x>t));
+}
+function payOf(e,now){
+  const p={reg:0,ot:0,dt:0};
+  if(e.type==='break')return p;
+  let t=e.start;const end=e.end||now;
+  while(t<end){const n=Math.min(nextEdge(t),end);p[rateAt(t)]+=n-t;t=n}
+  return p;
+}
+function paySum(list,now){const p={reg:0,ot:0,dt:0};list.forEach(e=>{const x=payOf(e,now);p.reg+=x.reg;p.ot+=x.ot;p.dt+=x.dt});return p}
+function weekStart(ds){const d=parseYmd(ds);d.setDate(d.getDate()-((d.getDay()+2)%7));return d}
+function weekDays(ds){const s=weekStart(ds);return [...Array(7)].map((_,i)=>{const d=new Date(s);d.setDate(s.getDate()+i);return ymd(d)})}
+const dshort=ds=>parseYmd(ds).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});
+const hrs=ms=>(ms/3600000).toFixed(2);
+
+/* ---- day view ---- */
+function dayList(d){return live().filter(e=>e.date===d).sort((a,b)=>a.start-b.start)}
+function otTag(p){return (p.ot?` · <span class="ottag">${hm(p.ot)} at 1.7x</span>`:'')+(p.dt?` · <span class="dttag">${hm(p.dt)} at 2x</span>`:'')}
+function renderWeek(now){
+  const days=weekDays(view),today=ymd(new Date()),W={reg:0,ot:0,dt:0};
+  $('wkT').textContent=dshort(days[0])+' – '+dshort(days[6]);
+  $('wkBody').innerHTML=days.map(ds=>{
+    const p=paySum(dayList(ds),now),t=p.reg+p.ot+p.dt;W.reg+=p.reg;W.ot+=p.ot;W.dt+=p.dt;
+    const c=v=>`<td class="${v?'':'z'}">${v?hm(v):'–'}</td>`;
+    return `<tr class="${ds===view?'cur':''}"><td><button data-day="${ds}" ${ds>today?'disabled':''}>${parseYmd(ds).toLocaleDateString([],{weekday:'short',day:'numeric'})}</button></td>${c(p.reg)}${c(p.ot)}${c(p.dt)}${c(t)}</tr>`;
+  }).join('');
+  const T=W.reg+W.ot+W.dt;
+  $('wkFoot').innerHTML=`<tr><td>Week</td><td>${hm(W.reg)}</td><td>${hm(W.ot)}</td><td>${hm(W.dt)}</td><td>${hm(T)}</td></tr>`;
+  $('wkPaid').innerHTML=`${hm(T)}<small>paid this week (${hrs(T)} hrs)</small>`;
+  $('w_reg').textContent=hm(W.reg);$('w_ot').textContent=hm(W.ot);$('w_dt').textContent=hm(W.dt);
+}
+function renderDay(){
+  const today=ymd(new Date()),now=Date.now();
+  $('dayT').textContent=view===today?'Today':parseYmd(view).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});
+  $('next').disabled=view>=today;
+  const list=dayList(view),tot={travel:0,site:0,break:0};
+  list.forEach(e=>tot[e.type]+=(e.end||now)-e.start);
+  for(const k in tot)$('t_'+k).textContent=hm(tot[k]);
+  const P=paySum(list,now);for(const k in P)$('p_'+k).textContent=hm(P[k]);
+  renderWeek(now);
+  if(list.length){
+    const s=list[0].start,en=Math.max(...list.map(e=>e.end||now)),W=(en-s)||1;
+    $('span').textContent=clk(s)+' – '+(list.some(e=>!e.end)?'now':clk(en))+'  ·  '+hm(en-s)+' start to finish';
+    $('bar').innerHTML=list.map(e=>`<i style="left:${(e.start-s)/W*100}%;width:${Math.max(.6,((e.end||now)-e.start)/W*100)}%;background:${COLORS[e.type]}"></i>`).join('');
+  }else{$('span').textContent='Nothing logged';$('bar').innerHTML=''}
+  $('list').innerHTML=list.length?list.map(e=>`<li><button data-id="${esc(e.id)}" style="--c:${COLORS[e.type]}"><span class="t">${esc(label(e))}</span><span class="du">${hm((e.end||now)-e.start)}</span><span class="tm">${clk(e.start)} – ${e.end?clk(e.end):'running'}${otTag(payOf(e,now))}</span>${e.notes?`<span class="nt">${esc(e.notes)}</span>`:''}</button></li>`).join(''):'<li class="empty">No entries for this day.</li>';
+  const seen=new Map();live().sort((a,b)=>b.start-a.start).forEach(e=>{const p=(e.place||'').trim();if(p&&!seen.has(p.toLowerCase())&&seen.size<40)seen.set(p.toLowerCase(),p)});
+  $('places').innerHTML=[...seen.values()].map(p=>`<option value="${esc(p)}">`).join('');
+}
+function render(){renderPanel();renderDay()}
+function shift(n){const d=parseYmd(view);d.setDate(d.getDate()+n);const t=ymd(new Date());view=ymd(d)>t?t:ymd(d);renderDay();hideOut()}
+$('prev').addEventListener('click',()=>shift(-1));
+$('next').addEventListener('click',()=>shift(1));
+$('wkBody').addEventListener('click',ev=>{const b=ev.target.closest('button[data-day]');if(b){view=b.dataset.day;renderDay();hideOut();scrollTo({top:$('dayT').getBoundingClientRect().top+scrollY-12,behavior:'smooth'})}});
+$('list').addEventListener('click',ev=>{const b=ev.target.closest('button[data-id]');if(b&&all[b.dataset.id])openEd(all[b.dataset.id])});
+
+/* ---- editor ---- */
+function openEd(e){
+  delArm=false;$('eDel').textContent='Delete';$('eErr').textContent='';
+  if(e){editing={...e};$('edT').textContent='Edit entry';$('eDel').hidden=false}
+  else{const d=parseYmd(view);d.setHours(8,0,0,0);editing={id:nid(),type:'site',place:'',start:d.getTime(),end:d.getTime()+3600000,notes:'',del:false,isNew:true};$('edT').textContent='Add entry';$('eDel').hidden=true}
+  $('eType').value=editing.type;$('ePlace').value=editing.place||'';
+  $('eDate').value=ymd(new Date(editing.start));$('eStart').value=hhmm(editing.start);
+  $('eEnd').value=editing.end?hhmm(editing.end):'';$('eNotes').value=editing.notes||'';
+  $('sheet').hidden=false;
+}
+function closeEd(){$('sheet').hidden=true;editing=null}
+$('eCancel').addEventListener('click',closeEd);
+$('sheet').addEventListener('click',ev=>{if(ev.target===$('sheet'))closeEd()});
+$('eDel').addEventListener('click',()=>{
+  if(!delArm){delArm=true;$('eDel').textContent='Tap again';return}
+  const e={...editing,del:true,end:editing.end||Date.now()};closeEd();save(e);
+});
+$('ed').addEventListener('submit',ev=>{
+  ev.preventDefault();
+  const ds=$('eDate').value,ss=$('eStart').value,es=$('eEnd').value;
+  if(!ds||!ss){$('eErr').textContent='Date and start time are needed.';return}
+  const [y,mo,d]=ds.split('-').map(Number),[sh,sm]=ss.split(':').map(Number);
+  const start=new Date(y,mo-1,d,sh,sm).getTime();
+  let end=null;
+  if(es){const[eh,em]=es.split(':').map(Number);end=new Date(y,mo-1,d,eh,em).getTime();if(end<=start)end+=86400000}
+  else{const a=active();if(a&&a.id!==editing.id){$('eErr').textContent='Add an end time (something else is already running).';return}if(start>Date.now()){$('eErr').textContent='A running entry can\'t start in the future.';return}}
+  const e={...editing,type:$('eType').value,place:$('ePlace').value.trim(),notes:$('eNotes').value,start,end};
+  view=ymd(new Date(start));closeEd();save(e);
+});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!$('sheet').hidden)closeEd()});
+
+/* ---- export ---- */
+function say(t){$('msg').textContent=t}
+function hideOut(){$('out').hidden=true;say('')}
+function showOut(t,why){const o=$('out');o.value=t;o.hidden=false;o.focus();o.select();say(why)}
+function dayText(d){
+  const list=dayList(d),now=Date.now();
+  if(!list.length)return '';
+  const tot={travel:0,site:0,break:0};
+  const lines=list.map(e=>{const ms=(e.end||now)-e.start;tot[e.type]+=ms;return `${clk(e.start)}–${e.end?clk(e.end):'now'}  ${label(e)} (${hm(ms)})${e.notes?'\n    '+e.notes.replace(/\n/g,'\n    '):''}`});
+  const P=paySum(list,now);
+  return parseYmd(d).toLocaleDateString([],{weekday:'long',month:'short',day:'numeric',year:'numeric'})+'\n'+lines.join('\n')+`\n\nDriving ${hm(tot.travel)} · On site ${hm(tot.site)} · Breaks ${hm(tot.break)}\nPaid ${hm(P.reg+P.ot+P.dt)}: Regular ${hm(P.reg)} · 1.7x ${hm(P.ot)} · 2x ${hm(P.dt)}`;
+}
+function weekText(){
+  const now=Date.now(),days=weekDays(view),W={reg:0,ot:0,dt:0};
+  const rows=days.map(ds=>{const p=paySum(dayList(ds),now);W.reg+=p.reg;W.ot+=p.ot;W.dt+=p.dt;const t=p.reg+p.ot+p.dt;return t?`${dshort(ds)}: ${hm(t)}  (Reg ${hm(p.reg)} · 1.7x ${hm(p.ot)} · 2x ${hm(p.dt)})`:`${dshort(ds)}: off`});
+  const T=W.reg+W.ot+W.dt;
+  return `Week ${dshort(days[0])} – ${dshort(days[6])}\n`+rows.join('\n')+`\n\nTotal paid ${hm(T)} (${hrs(T)} hrs)\nRegular ${hm(W.reg)} (${hrs(W.reg)})\nOT 1.7x ${hm(W.ot)} (${hrs(W.ot)})\nDouble 2x ${hm(W.dt)} (${hrs(W.dt)})`;
+}
+const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+function csv(list){
+  const now=Date.now(),m=v=>Math.round(v/60000);
+  return ['Date,Week of (Fri),Type,Location,Start,End,Minutes,Regular min,OT 1.7x min,Double 2x min,Notes'].concat(list.sort((a,b)=>a.start-b.start).map(e=>{const p=payOf(e,now);return [e.date,ymd(weekStart(e.date)),NAMES[e.type],e.place,clk(e.start),e.end?clk(e.end):'running',m((e.end||now)-e.start),m(p.reg),m(p.ot),m(p.dt),e.notes].map(q).join(',')})).join('\r\n');
+}
+$('copyWk').addEventListener('click',()=>copy(weekText()));
+async function copy(t){
+  try{await navigator.clipboard.writeText(t);say('Copied.');$('out').hidden=true}
+  catch(e){showOut(t,'Couldn\'t copy automatically. The text is selected below — copy it from there.')}
+}
+function download(name,text,type){
+  try{
+    const url=URL.createObjectURL(new Blob([text],{type:type||'text/csv'}));
+    const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),4000);say('Saved '+name+' to Downloads.');$('out').hidden=true;
+  }catch(e){showOut(text,'Couldn\'t save a file. The text is selected below. Copy it from there.')}
+}
+$('copy').addEventListener('click',()=>{const t=dayText(view);if(!t){say('Nothing logged this day.');return}copy(t)});
+$('csvDay').addEventListener('click',()=>{const l=dayList(view);if(!l.length){say('Nothing logged this day.');return}download('service-log-'+view+'.csv',csv(l))});
+$('csvAll').addEventListener('click',()=>{const l=live();if(!l.length){say('Nothing logged yet.');return}download('service-log-all-'+ymd(new Date())+'.csv',csv(l))});
+$('add').addEventListener('click',()=>openEd(null));
+
+$('backup').addEventListener('click',()=>{const n=live().length;download('service-log-backup-'+ymd(new Date())+'.json',JSON.stringify({app:'service-day-log',v:1,saved:Date.now(),entries:Object.values(all)}),'application/json');say('Backup saved ('+n+' entries). Keep it somewhere safe, like Google Drive.')});
+$('restoreBtn').addEventListener('click',()=>$('restore').click());
+$('restore').addEventListener('change',async ev=>{
+  const f=ev.target.files[0];ev.target.value='';if(!f)return;
+  try{
+    const d=JSON.parse(await f.text());const list=Array.isArray(d)?d:d.entries;
+    if(!Array.isArray(list))throw 0;
+    let n=0;for(const r of list){if(!r||!r.id||!r.start||!NAMES[r.type])continue;const l=all[r.id];if(!l||(r.upd||0)>(l.upd||0)){all[r.id]={...r,date:ymd(new Date(r.start))};n++}}
+    persist();render();say('Restored '+n+' entries.');
+  }catch(e){say('That file isn\'t a backup from this app.')}
+});
+let deferred=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('install').hidden=false});
+$('install').addEventListener('click',async()=>{if(!deferred)return;deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;$('install').hidden=true});
+addEventListener('appinstalled',()=>{$('install').hidden=true;say('Installed. Open it from your app drawer.')});
+load();render();
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+setInterval(tick,1000);
+setInterval(()=>{if(dayList(view).some(e=>!e.end))renderDay()},30000);
+}
+</script>
+</body>
+</html>
